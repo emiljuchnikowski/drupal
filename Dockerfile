@@ -77,6 +77,7 @@ RUN set -eux; \
 	rmdir /var/www/html; \
 	ln -sf /opt/drupal/web /var/www/html; \
     cd /opt/drupal && composer require phpmailer/phpmailer; \
+    cd /opt/drupal && composer require google/recaptcha; \
 	# delete composer cache
 	rm -rf "$COMPOSER_HOME"
 
