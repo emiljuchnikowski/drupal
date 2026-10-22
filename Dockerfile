@@ -5,7 +5,10 @@
 #
 
 # from https://www.drupal.org/docs/system-requirements/php-requirements
-FROM php:8.2-apache-bookworm
+# Pinned to the PHP2Shell fix (CVE-2026-109618 / CVE-2026-109619, PHP 8.2.35, 2026-10-21).
+FROM php:8.2.35-apache-bookworm
+
+ARG COMPOSER_EXTRA="phpmailer/phpmailer:7.0.0 google/recaptcha:1.3.1"
 
 # install the PHP extensions we need
 RUN set -eux; \
@@ -76,8 +79,7 @@ RUN set -eux; \
 	chown -R www-data:www-data web/sites web/modules web/themes; \
 	rmdir /var/www/html; \
 	ln -sf /opt/drupal/web /var/www/html; \
-    cd /opt/drupal && composer require phpmailer/phpmailer; \
-    cd /opt/drupal && composer require google/recaptcha; \
+    cd /opt/drupal && composer require --no-interaction $COMPOSER_EXTRA; \
 	# delete composer cache
 	rm -rf "$COMPOSER_HOME"
 
