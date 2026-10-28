@@ -5,8 +5,9 @@
 #
 
 # from https://www.drupal.org/docs/system-requirements/php-requirements
-# Pinned to the PHP2Shell fix (CVE-2026-109618 / CVE-2026-109619, PHP 8.2.35, 2026-10-21).
-FROM php:8.2.35-apache-bookworm
+# PHP 8.4.27 (2026-10-21, security release of the 8.4 line; carries the PHP2Shell fix,
+# CVE-2026-109618 / CVE-2026-109619).
+FROM php:8.4.27-apache-bookworm
 
 ARG COMPOSER_EXTRA="phpmailer/phpmailer:7.0.0 google/recaptcha:1.3.1"
 
@@ -14,13 +15,15 @@ ARG COMPOSER_EXTRA="phpmailer/phpmailer:7.0.0 google/recaptcha:1.3.1"
 RUN set -eux; \
 	\
 	if command -v a2enmod; then \
-		a2enmod rewrite; \
+# https://github.com/drupal/drupal/blob/d91d8d0a6d3ffe5f0b6dde8c2fbe81404843edc5/.htaccess (references both mod_expires and mod_rewrite explicitly)
+		a2enmod expires rewrite; \
 	fi; \
 	\
 	savedAptMark="$(apt-mark showmanual)"; \
 	\
 	apt-get update; \
 	apt-get install -y --no-install-recommends \
+		libavif-dev \
 		libfreetype6-dev \
 		libjpeg-dev \
 		libpng-dev \
@@ -30,6 +33,7 @@ RUN set -eux; \
 	; \
 	\
 	docker-php-ext-configure gd \
+		--with-avif \
 		--with-freetype \
 		--with-jpeg=/usr \
 		--with-webp \
@@ -37,7 +41,6 @@ RUN set -eux; \
 	\
 	docker-php-ext-install -j "$(nproc)" \
 		gd \
-		opcache \
 		pdo_mysql \
 		pdo_pgsql \
 		zip \
@@ -48,7 +51,7 @@ RUN set -eux; \
 	apt-mark auto '.*' > /dev/null; \
 	apt-mark manual $savedAptMark; \
 	ldd "$(php -r 'echo ini_get("extension_dir");')"/*.so \
-		| awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); print so }' \
+		| awk '/=>/ { so = $(NF-1); if (index(so, "/usr/local/") == 1) { next }; gsub("^/(usr/)?", "", so); printf "*%s\n", so }' \
 		| sort -u \
 		| xargs -r dpkg-query -S \
 		| cut -d: -f1 \
@@ -67,10 +70,20 @@ RUN { \
 		echo 'opcache.revalidate_freq=60'; \
 	} > /usr/local/etc/php/conf.d/opcache-recommended.ini
 
+# https://www.drupal.org/node/3298550
+# Drupal now recommends sites enable PHP output buffering by default, if PHP is run as a server module
+# e.g. with Apache's mod_php
+RUN { \
+		echo 'output_buffering=true'; \
+	} > /usr/local/etc/php/conf.d/docker-php-drupal-recommended.ini
+
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/
 
-# https://www.drupal.org/node/3060/release
-ENV DRUPAL_VERSION 10.4.2
+# 2026-10-21: https://www.drupal.org/project/drupal/releases/10.6.20
+ENV DRUPAL_VERSION 10.6.20
+
+# https://github.com/docker-library/drupal/pull/259
+ENV COMPOSER_ALLOW_SUPERUSER 1
 
 WORKDIR /opt/drupal
 RUN set -eux; \
@@ -80,6 +93,8 @@ RUN set -eux; \
 	rmdir /var/www/html; \
 	ln -sf /opt/drupal/web /var/www/html; \
     cd /opt/drupal && composer require --no-interaction $COMPOSER_EXTRA; \
+# https://github.com/docker-library/drupal/pull/266#issuecomment-2273985526
+	composer check-platform-reqs; \
 	# delete composer cache
 	rm -rf "$COMPOSER_HOME"
 
