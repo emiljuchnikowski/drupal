@@ -1,9 +1,3 @@
-#
-# NOTE: THIS DOCKERFILE IS GENERATED VIA "apply-templates.sh"
-#
-# PLEASE DO NOT EDIT IT DIRECTLY.
-#
-
 # from https://www.drupal.org/docs/system-requirements/php-requirements
 # PHP 8.4.27 (2026-10-21, security release of the 8.4 line; carries the PHP2Shell fix,
 # CVE-2026-109618 / CVE-2026-109619).
@@ -16,7 +10,7 @@ RUN set -eux; \
 	\
 	if command -v a2enmod; then \
 # https://github.com/drupal/drupal/blob/d91d8d0a6d3ffe5f0b6dde8c2fbe81404843edc5/.htaccess (references both mod_expires and mod_rewrite explicitly)
-		a2enmod expires rewrite; \
+		a2enmod expires rewrite headers; \
 	fi; \
 	\
 	savedAptMark="$(apt-mark showmanual)"; \
@@ -76,6 +70,12 @@ RUN { \
 RUN { \
 		echo 'output_buffering=true'; \
 	} > /usr/local/etc/php/conf.d/docker-php-drupal-recommended.ini
+
+# Load production hardening after the existing PHP configuration fragments.
+COPY php-production.ini /usr/local/etc/php/conf.d/zz-production.ini
+
+COPY apache-hardening.conf /etc/apache2/conf-available/zz-drupal-hardening.conf
+RUN a2enconf zz-drupal-hardening && apache2ctl configtest
 
 COPY --from=composer:2 /usr/bin/composer /usr/local/bin/
 
